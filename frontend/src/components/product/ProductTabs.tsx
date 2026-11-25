@@ -10,7 +10,6 @@ interface ProductTabsProps {
 const TABS = [
   { key: 'detail', label: 'Detay' },
   { key: 'features', label: 'Ürün Özellikleri' },
-  { key: 'installments', label: 'Taksit Seçenekleri' },
 ] as const;
 
 type TabKey = (typeof TABS)[number]['key'];
@@ -60,21 +59,6 @@ export default function ProductTabs({ product }: ProductTabsProps) {
               </div>
             ))}
           </dl>
-        )}
-
-        {activeTab === 'installments' && (
-          <div className="space-y-3">
-            {[
-              { bank: 'Bonus', installments: '3 x ' + (Number(product.price) / 3).toFixed(2) + ' TL' },
-              { bank: 'World', installments: '6 x ' + (Number(product.price) / 6).toFixed(2) + ' TL' },
-              { bank: 'Maximum', installments: '9 x ' + (Number(product.price) / 9).toFixed(2) + ' TL' },
-            ].map((item) => (
-              <div key={item.bank} className="flex justify-between py-2 border-b border-gray-50">
-                <span className="text-gray-500">{item.bank}</span>
-                <span className="font-medium text-gray-800">{item.installments}</span>
-              </div>
-            ))}
-          </div>
         )}
       </div>
     </div>

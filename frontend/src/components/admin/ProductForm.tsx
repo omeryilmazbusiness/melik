@@ -55,7 +55,12 @@ export default function ProductForm({ initial, onSubmit, submitLabel = 'Kaydet' 
     brand: initial?.brand || 'Şirin Kids',
     model: initial?.model || '',
     sizes: initial?.sizes || [],
-    color_variants: initial?.color_variants || [],
+    color_variants:
+      initial?.color_variants?.length
+        ? initial.color_variants
+        : initial?.color
+          ? [{ name: initial.color, image_url: initial.image_url || '' }]
+          : [],
     features: initial?.features || DEFAULT_FEATURES,
     in_stock: initial?.in_stock !== false,
     is_featured: initial?.is_featured === true,
@@ -84,8 +89,9 @@ export default function ProductForm({ initial, onSubmit, submitLabel = 'Kaydet' 
       const res = await adminUploadImage(file);
       set('image_url', res.data.url);
       if (!form.images?.length) set('images', [res.data.url]);
-      if (form.color) {
-        set('color_variants', [{ name: form.color, image_url: res.data.url }]);
+      const variants = form.color_variants || [];
+      if (variants.length === 1 && !variants[0].image_url) {
+        set('color_variants', [{ ...variants[0], image_url: res.data.url }]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Görsel yüklenemedi');
@@ -111,6 +117,47 @@ export default function ProductForm({ initial, onSubmit, submitLabel = 'Kaydet' 
     );
   };
 
+  const updateColorVariant = (index: number, field: keyof ColorVariant, value: string) => {
+    setForm((f) => {
+      const variants = [...(f.color_variants || [])];
+      variants[index] = { ...variants[index], [field]: value };
+      return { ...f, color_variants: variants };
+    });
+  };
+
+  const addColor = () => {
+    setForm((f) => ({
+      ...f,
+      color_variants: [
+        ...(f.color_variants || []),
+        { name: '', image_url: f.image_url || '' },
+      ],
+    }));
+  };
+
+  const removeColor = (index: number) => {
+    setForm((f) => ({
+      ...f,
+      color_variants: (f.color_variants || []).filter((_, i) => i !== index),
+    }));
+  };
+
+  const handleColorImageUpload = async (index: number, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setError('');
+    try {
+      const res = await adminUploadImage(file);
+      updateColorVariant(index, 'image_url', res.data.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Renk görseli yüklenemedi');
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
   const updateFeature = (index: number, field: keyof ProductFeature, value: string) => {
     const features = [...(form.features || [])];
     features[index] = { ...features[index], [field]: value };
@@ -127,11 +174,13 @@ export default function ProductForm({ initial, onSubmit, submitLabel = 'Kaydet' 
     setLoading(true);
     try {
       const images = form.images?.length ? form.images : [form.image_url];
-      const colorVariants: ColorVariant[] = form.color_variants?.length
-        ? form.color_variants
-        : form.color
-          ? [{ name: form.color, image_url: form.image_url }]
-          : [];
+
+      const colorVariants: ColorVariant[] = (form.color_variants || [])
+        .map((c) => ({
+          name: c.name.trim(),
+          image_url: (c.image_url || form.image_url || '').trim(),
+        }))
+        .filter((c) => c.name.length > 0);
 
       const sizes = (form.sizes || [])
         .map((s) => ({ ...s, label: s.label.trim() }))
@@ -147,6 +196,7 @@ export default function ProductForm({ initial, onSubmit, submitLabel = 'Kaydet' 
         section: form.section || null,
         banner_id: form.banner_id || null,
         images,
+        color: colorVariants[0]?.name || form.color || '',
         color_variants: colorVariants,
         sizes,
         age_range: ageRange,
@@ -278,9 +328,60 @@ export default function ProductForm({ initial, onSubmit, submitLabel = 'Kaydet' 
 
       <section className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4">
         <h2 className="font-semibold text-gray-900">Varyantlar</h2>
+
         <div>
-          <label className="text-xs font-medium text-gray-500 mb-1 block">Renk</label>
-          <input value={form.color} onChange={(e) => set('color', e.target.value)} className={INPUT} placeholder="Yeşil, Pembe..." />
+          <div className="flex items-center justify-between mb-2">
+            <label className="text-xs font-medium text-gray-500 block">Renkler</label>
+            <button
+              type="button"
+              onClick={addColor}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-orange-500 hover:text-orange-600 transition-colors"
+            >
+              <Plus size={16} />
+              Renk Ekle
+            </button>
+          </div>
+          <div className="space-y-2">
+            {(form.color_variants || []).length === 0 && (
+              <p className="text-xs text-gray-400 py-2">
+                Henüz renk yok. İstediğiniz kadar ekleyebilirsiniz (örn. Pembe, Lacivert).
+              </p>
+            )}
+            {(form.color_variants || []).map((variant, i) => (
+              <div key={i} className="flex items-center gap-2">
+                {variant.image_url ? (
+                  <div className="relative w-11 h-11 rounded-lg overflow-hidden bg-gray-100 shrink-0 border border-gray-200">
+                    <AppImage src={variant.image_url} alt={variant.name || 'Renk'} fill className="object-cover" sizes="44px" />
+                  </div>
+                ) : (
+                  <div className="w-11 h-11 rounded-lg bg-gray-100 shrink-0 border border-dashed border-gray-200" />
+                )}
+                <input
+                  value={variant.name}
+                  onChange={(e) => updateColorVariant(i, 'name', e.target.value)}
+                  className={`${INPUT} flex-1 min-w-0`}
+                  placeholder="Örn: Pembe, Yeşil..."
+                />
+                <label className="inline-flex items-center justify-center w-11 h-11 rounded-xl border border-gray-200 text-gray-500 hover:bg-gray-50 cursor-pointer shrink-0 transition-colors" title="Renk görseli yükle">
+                  {uploading ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleColorImageUpload(i, e)}
+                    className="hidden"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => removeColor(i)}
+                  className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors shrink-0"
+                  title="Sil"
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
 
         <div>

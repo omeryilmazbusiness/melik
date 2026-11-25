@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import SearchBar from './SearchBar';
 import { Logo } from './Logo';
+import CartButton from './cart/CartButton';
 import type { Category } from '@/lib/types';
 
 interface HeaderProps {
@@ -11,12 +12,14 @@ export default function Header({ categories }: HeaderProps) {
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-100">
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="flex items-center gap-4 h-16 sm:h-[72px]">
+        <div className="flex items-center gap-2 sm:gap-4 h-16 sm:h-[72px]">
           <Link href="/" className="shrink-0">
             <Logo size="md" />
           </Link>
 
           <SearchBar categories={categories} />
+
+          <CartButton />
 
           <Link
             href="/hakkimizda"

@@ -2,16 +2,19 @@
 
 import { useState, useMemo, useCallback } from 'react';
 import AppImage from '@/components/AppImage';
-import { Minus, Plus, Ruler, TrendingDown, MessageCircle } from 'lucide-react';
+import { Minus, Plus, Ruler, TrendingDown, MessageCircle, ShoppingBag, Check } from 'lucide-react';
 import type { Product, ProductSize, ColorVariant } from '@/lib/types';
 import { formatPriceWithCurrency } from '@/lib/format';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
+import { useCart } from '@/components/cart/CartProvider';
 
 interface ProductInfoProps {
   product: Product;
 }
 
 export default function ProductInfo({ product }: ProductInfoProps) {
+  const { addItem } = useCart();
+
   const sizes: ProductSize[] = useMemo(() => {
     if (Array.isArray(product.sizes)) return product.sizes;
     if (typeof product.sizes === 'string') {
@@ -40,18 +43,56 @@ export default function ProductInfo({ product }: ProductInfoProps) {
   const [selectedSize, setSelectedSize] = useState(() => sizes.find((s) => s.in_stock)?.label || '');
   const [quantity, setQuantity] = useState(1);
   const [sizeError, setSizeError] = useState(false);
+  const [added, setAdded] = useState(false);
 
   const price = Number(product.price);
   const originalPrice = product.original_price ? Number(product.original_price) : null;
   const requiresSize = sizes.length > 0;
+  const selectedColorName = colorVariants[selectedColor]?.name || product.color;
+  const selectedImage = colorVariants[selectedColor]?.image_url || product.image_url;
 
-  const openWhatsApp = useCallback(() => {
+  const validateSelection = useCallback(() => {
     if (requiresSize && !selectedSize) {
       setSizeError(true);
-      return;
+      return false;
     }
-
     setSizeError(false);
+    return true;
+  }, [requiresSize, selectedSize]);
+
+  const handleAddToCart = useCallback(() => {
+    if (!validateSelection()) return;
+
+    addItem({
+      productId: product.id,
+      slug: product.slug,
+      name: product.name,
+      imageUrl: selectedImage,
+      unitPrice: price,
+      originalPrice,
+      color: selectedColorName || undefined,
+      size: selectedSize || undefined,
+      quantity,
+    });
+
+    setAdded(true);
+    window.setTimeout(() => setAdded(false), 1800);
+  }, [
+    validateSelection,
+    addItem,
+    product.id,
+    product.slug,
+    product.name,
+    selectedImage,
+    price,
+    originalPrice,
+    selectedColorName,
+    selectedSize,
+    quantity,
+  ]);
+
+  const openWhatsApp = useCallback(() => {
+    if (!validateSelection()) return;
 
     const productUrl =
       typeof window !== 'undefined'
@@ -64,7 +105,7 @@ export default function ProductInfo({ product }: ProductInfoProps) {
       brand: product.brand || 'Şirin Kids',
       model: product.model,
       category: product.category_name,
-      color: colorVariants[selectedColor]?.name || product.color,
+      color: selectedColorName,
       size: selectedSize || undefined,
       ageRange: product.age_range,
       quantity,
@@ -76,11 +117,10 @@ export default function ProductInfo({ product }: ProductInfoProps) {
 
     window.open(url, '_blank', 'noopener,noreferrer');
   }, [
-    requiresSize,
-    selectedSize,
+    validateSelection,
     product,
-    colorVariants,
-    selectedColor,
+    selectedColorName,
+    selectedSize,
     quantity,
     price,
     originalPrice,
@@ -189,7 +229,7 @@ export default function ProductInfo({ product }: ProductInfoProps) {
       </div>
 
       <div className="flex items-center gap-3">
-        <div className="flex items-center border border-gray-200 rounded-xl overflow-hidden">
+        <div className="flex items-center border border-gray-200 rounded-xl overflow-hidden shrink-0">
           <button
             type="button"
             onClick={() => setQuantity((q) => Math.max(1, q - 1))}
@@ -198,7 +238,7 @@ export default function ProductInfo({ product }: ProductInfoProps) {
           >
             <Minus size={16} />
           </button>
-          <span className="w-16 text-center text-sm font-medium border-x border-gray-200 py-2.5">
+          <span className="w-14 sm:w-16 text-center text-sm font-medium border-x border-gray-200 py-2.5">
             {quantity} Adet
           </span>
           <button
@@ -213,13 +253,26 @@ export default function ProductInfo({ product }: ProductInfoProps) {
 
         <button
           type="button"
-          onClick={openWhatsApp}
-          className="flex-1 inline-flex items-center justify-center gap-2 h-11 bg-[#25D366] hover:bg-[#1ebe57] text-white font-semibold rounded-xl transition-colors text-sm sm:text-base shadow-sm"
+          onClick={handleAddToCart}
+          className={`flex-1 inline-flex items-center justify-center gap-2 h-11 font-semibold rounded-xl transition-colors text-sm sm:text-base shadow-sm ${
+            added
+              ? 'bg-emerald-500 text-white'
+              : 'bg-orange-500 hover:bg-orange-600 text-white'
+          }`}
         >
-          <MessageCircle size={18} />
-          SATIN AL
+          {added ? <Check size={18} /> : <ShoppingBag size={18} />}
+          {added ? 'Eklendi' : 'Sepete Ekle'}
         </button>
       </div>
+
+      <button
+        type="button"
+        onClick={openWhatsApp}
+        className="w-full inline-flex items-center justify-center gap-2 h-11 bg-[#25D366] hover:bg-[#1ebe57] text-white font-semibold rounded-xl transition-colors text-sm sm:text-base shadow-sm"
+      >
+        <MessageCircle size={18} />
+        WhatsApp ile Hemen Al
+      </button>
 
       {quantity > 1 && (
         <p className="text-sm text-gray-500">
