@@ -3,8 +3,7 @@ import { notFound } from 'next/navigation';
 import Header from '@/components/Header';
 import CategoryNav from '@/components/CategoryNav';
 import Footer from '@/components/Footer';
-import ProductGallery from '@/components/product/ProductGallery';
-import ProductInfo from '@/components/product/ProductInfo';
+import ProductDetailMain from '@/components/product/ProductDetailMain';
 import ProductTabs from '@/components/product/ProductTabs';
 import RelatedProducts from '@/components/product/RelatedProducts';
 import { getCategories, getProduct, getRelatedProducts } from '@/lib/api';
@@ -68,11 +67,11 @@ export default async function ProductPage({ params }: PageProps) {
   ];
 
   return (
-    <>
+    <div className="min-h-screen flex flex-col">
       <Header categories={categories} />
       <CategoryNav categories={categories} />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-10">
         <nav className="flex items-center gap-1.5 text-xs text-gray-400 mb-6 overflow-x-auto scrollbar-hide">
           {breadcrumbs.map((crumb, i) => (
             <span key={crumb.label} className="flex items-center gap-1.5 whitespace-nowrap">
@@ -88,16 +87,13 @@ export default async function ProductPage({ params }: PageProps) {
           ))}
         </nav>
 
-        <div className="grid lg:grid-cols-2 gap-8 lg:gap-12">
-          <ProductGallery images={images} name={product.name} />
-          <ProductInfo product={product} />
-        </div>
+        <ProductDetailMain product={product} images={images} />
 
         <ProductTabs product={product} />
         <RelatedProducts products={related} />
       </main>
 
       <Footer />
-    </>
+    </div>
   );
 }

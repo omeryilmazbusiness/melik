@@ -7,25 +7,46 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 interface ProductGalleryProps {
   images: string[];
   name: string;
+  activeIndex?: number;
+  onIndexChange?: (index: number) => void;
 }
 
-export default function ProductGallery({ images, name }: ProductGalleryProps) {
-  const [activeIndex, setActiveIndex] = useState(0);
+export default function ProductGallery({
+  images,
+  name,
+  activeIndex: controlledIndex,
+  onIndexChange,
+}: ProductGalleryProps) {
+  const [internalIndex, setInternalIndex] = useState(0);
+  const isControlled = controlledIndex !== undefined;
+  const rawIndex = isControlled ? controlledIndex : internalIndex;
+  const activeIndex = images.length > 0 ? Math.min(Math.max(rawIndex, 0), images.length - 1) : 0;
+
+  const setActiveIndex = (next: number | ((prev: number) => number)) => {
+    const resolved = typeof next === 'function' ? next(activeIndex) : next;
+    if (!isControlled) setInternalIndex(resolved);
+    onIndexChange?.(resolved);
+  };
 
   const prev = () => setActiveIndex((i) => (i === 0 ? images.length - 1 : i - 1));
   const next = () => setActiveIndex((i) => (i === images.length - 1 ? 0 : i + 1));
 
+  const currentSrc = images[activeIndex];
+
   return (
     <div className="space-y-4">
       <div className="relative aspect-[3/4] bg-gray-50 rounded-2xl overflow-hidden group">
-        <AppImage
-          src={images[activeIndex]}
-          alt={name}
-          fill
-          className="object-cover"
-          sizes="(max-width: 1024px) 100vw, 50vw"
-          priority
-        />
+        {currentSrc && (
+          <AppImage
+            key={currentSrc}
+            src={currentSrc}
+            alt={name}
+            fill
+            className="object-cover"
+            sizes="(max-width: 1024px) 100vw, 50vw"
+            priority
+          />
+        )}
 
         {images.length > 1 && (
           <>

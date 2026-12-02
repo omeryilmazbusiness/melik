@@ -10,9 +10,10 @@ import { useCart } from '@/components/cart/CartProvider';
 
 interface ProductInfoProps {
   product: Product;
+  onImageSelect?: (imageUrl: string) => void;
 }
 
-export default function ProductInfo({ product }: ProductInfoProps) {
+export default function ProductInfo({ product, onImageSelect }: ProductInfoProps) {
   const { addItem } = useCart();
 
   const sizes: ProductSize[] = useMemo(() => {
@@ -166,7 +167,12 @@ export default function ProductInfo({ product }: ProductInfoProps) {
               <button
                 key={variant.name + i}
                 type="button"
-                onClick={() => setSelectedColor(i)}
+                onClick={() => {
+                  setSelectedColor(i);
+                  if (variant.image_url) {
+                    onImageSelect?.(variant.image_url);
+                  }
+                }}
                 className={`relative w-14 h-14 rounded-xl overflow-hidden border-2 transition-all ${
                   i === selectedColor ? 'border-orange-500 shadow-sm' : 'border-gray-200 hover:border-gray-300'
                 }`}
