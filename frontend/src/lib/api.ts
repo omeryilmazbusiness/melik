@@ -8,6 +8,12 @@ function resolveApiBase(): string {
 
   const path = API_BASE.startsWith('/') ? API_BASE : `/${API_BASE}`;
 
+  // Tarayıcıda göreli yol aynı origin'e gider (API + web tek serviste).
+  // Aşağıdaki sunucu çözümlemesi (API_BASE_URL / PORT) tarayıcıda yoktur ve yanlış adrese giderdi.
+  if (typeof window !== 'undefined') {
+    return path;
+  }
+
   // Build sırasında API yok — hızlı fail (localhost:1 dinlemiyor)
   if (process.env.NEXT_PHASE === 'phase-production-build') {
     return `http://127.0.0.1:1${path}`;
@@ -115,4 +121,12 @@ export async function getProduct(slug: string) {
 
 export async function getRelatedProducts(slug: string) {
   return fetchApiServer<{ data: import('./types').RelatedProduct[] }>(`/products/${slug}/related`);
+}
+
+export async function getCartSettings() {
+  return fetchApi<{ data: import('./cart-rules').CartSettings }>('/settings', { cache: 'no-store' });
+}
+
+export async function getProductFresh(slug: string) {
+  return fetchApi<{ data: import('./types').Product }>(`/products/${encodeURIComponent(slug)}`, { cache: 'no-store' });
 }

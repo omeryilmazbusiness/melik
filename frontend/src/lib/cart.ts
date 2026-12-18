@@ -9,6 +9,8 @@ export interface CartItem {
   color?: string;
   size?: string;
   quantity: number;
+  /** Paket içi adet: bu satır en az bu kadar olmalı (eski sepetlerde yok → 1) */
+  minQuantity?: number;
 }
 
 export type CartAddInput = Omit<CartItem, 'id' | 'quantity'> & {

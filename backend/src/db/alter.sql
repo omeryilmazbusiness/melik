@@ -28,3 +28,21 @@ CREATE TABLE IF NOT EXISTS uploaded_files (
   size_bytes INTEGER NOT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Toptan satış: paket içi adet. Sepette bu üründen en az bu kadar adet sipariş edilebilir.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS pack_size INT NOT NULL DEFAULT 1;
+DO $$ BEGIN
+  ALTER TABLE products ADD CONSTRAINT products_pack_size_check CHECK (pack_size >= 1 AND pack_size <= 999);
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+-- Site geneli ayarlar (sepet minimum adedi / tutarı). 0 = kısıt yok.
+CREATE TABLE IF NOT EXISTS site_settings (
+  key VARCHAR(100) PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+INSERT INTO site_settings (key, value) VALUES
+  ('min_cart_quantity', '0'),
+  ('min_cart_total', '0')
+ON CONFLICT (key) DO NOTHING;

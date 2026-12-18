@@ -9,6 +9,7 @@ import searchRouter from './routes/search.js';
 import bannersRouter from './routes/banners.js';
 import campaignsRouter from './routes/campaigns.js';
 import promoTilesRouter from './routes/promoTiles.js';
+import settingsRouter from './routes/settings.js';
 import adminRouter from './routes/admin/index.js';
 import { getUploadedFile } from './utils/uploads.js';
 
@@ -69,6 +70,7 @@ export function createApp() {
   app.use('/api/banners', bannersRouter);
   app.use('/api/campaigns', campaignsRouter);
   app.use('/api/promo-tiles', promoTilesRouter);
+  app.use('/api/settings', settingsRouter);
   app.use('/api/admin', adminRouter);
 
   return app;

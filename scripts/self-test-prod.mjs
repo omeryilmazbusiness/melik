@@ -302,6 +302,160 @@ try {
   await pool.query(`UPDATE products SET is_active = FALSE WHERE id = $1`, [bannerProd[0].id]);
   console.log('✓ Banner ürün atama + listeleme');
 
+  // ─── Toptan sipariş: paket içi adet + sepet minimumları ───
+  const { validateOrder, clampQuantity, normalizeSettings, getLineMin } = await import(
+    pathToFileURL(path.join(rootDir, 'frontend/src/lib/cart-rules.ts')).href
+  );
+
+  // Ürün bazlı paket minimumu
+  let v = validateOrder([{ name: 'Kot', quantity: 9, unitPrice: 225, minQuantity: 10 }], null);
+  assert(!v.ok && v.issues[0].type === 'line_min', 'Paket altı adet reddedilmeli (9 < 10)');
+  v = validateOrder([{ name: 'Kot', quantity: 10, unitPrice: 225, minQuantity: 10 }], null);
+  assert(v.ok, 'Tam paket adedi kabul edilmeli (10 >= 10)');
+  v = validateOrder([{ name: 'Tek', quantity: 1, unitPrice: 100 }], null);
+  assert(v.ok, 'minQuantity yoksa (eski sepet) 1 adet kabul edilmeli');
+  assert(getLineMin({ minQuantity: 0 }) === 1 && getLineMin({ minQuantity: NaN }) === 1, 'Bozuk min → 1');
+
+  // Sepet bazlı minimumlar (adet + tutar)
+  const lines = [
+    { name: 'A', quantity: 10, unitPrice: 225, minQuantity: 10 },
+    { name: 'B', quantity: 10, unitPrice: 100, minQuantity: 10 },
+  ]; // 20 adet, 3250 TL
+  v = validateOrder(lines, { min_cart_quantity: 30, min_cart_total: 0 });
+  assert(!v.ok && v.issues.length === 1 && v.issues[0].type === 'cart_quantity' && v.issues[0].missing === 10, 'Min toplam adet (30) reddetmeli, eksik 10');
+  v = validateOrder(lines, { min_cart_quantity: 20, min_cart_total: 0 });
+  assert(v.ok, 'Toplam adet = min → kabul');
+  v = validateOrder(lines, { min_cart_quantity: 0, min_cart_total: 5000 });
+  assert(!v.ok && v.issues[0].type === 'cart_total' && v.issues[0].missing === 1750, 'Min tutar (5000) reddetmeli, eksik 1750');
+  v = validateOrder(lines, { min_cart_quantity: 0, min_cart_total: 3250 });
+  assert(v.ok, 'Tutar = min → kabul');
+  v = validateOrder(lines, { min_cart_quantity: 50, min_cart_total: 9000 });
+  assert(v.issues.length === 2, 'Adet ve tutar birlikte raporlanmalı');
+  v = validateOrder([{ name: 'A', quantity: 5, unitPrice: 10, minQuantity: 10 }], { min_cart_quantity: 50, min_cart_total: 9000 });
+  assert(v.issues.length === 3, 'Satır + adet + tutar ihlali birlikte raporlanmalı');
+  v = validateOrder(lines, { min_cart_quantity: 0, min_cart_total: 0 });
+  assert(v.ok, '0 = kısıt yok');
+  const bad = normalizeSettings({ min_cart_quantity: -5, min_cart_total: NaN });
+  assert(bad.min_cart_quantity === 0 && bad.min_cart_total === 0, 'Bozuk ayarlar 0 (kısıt yok) olmalı');
+
+  // Adet sıkıştırma
+  assert(clampQuantity(3, 10) === 10, 'Paket altına inilememeli');
+  assert(clampQuantity(500, 10) === 99, 'Üst sınır 99');
+  assert(clampQuantity(500, 150) === 500 || clampQuantity(500, 150) === 150, 'Paket > 99 ise min korunmalı');
+  assert(clampQuantity(1, 150) === 150, 'Paket 150 → min 150');
+  assert(clampQuantity(NaN, 10) === 10, 'NaN → min');
+  console.log('✓ Cart rules: paket minimumu + sepet adet/tutar minimumu');
+
+  // Settings API
+  const authHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+  const origSettings = (await json(`${base}/api/settings`)).body.data;
+  const pubSettings = await json(`${base}/api/settings`);
+  assert(pubSettings.status === 200, `settings status ${pubSettings.status}`);
+  assert(
+    typeof pubSettings.body.data.min_cart_quantity === 'number' && typeof pubSettings.body.data.min_cart_total === 'number',
+    'settings sayısal alanlar dönmeli'
+  );
+
+  const unauth = await fetch(`${base}/api/admin/settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ min_cart_quantity: 5 }),
+  });
+  assert(unauth.status === 401, `Yetkisiz settings PUT 401 olmalı, got ${unauth.status}`);
+
+  const putSettings = (body) =>
+    fetch(`${base}/api/admin/settings`, { method: 'PUT', headers: authHeaders, body: JSON.stringify(body) });
+
+  for (const invalid of [
+    { min_cart_quantity: -1 },
+    { min_cart_quantity: 1.5 },
+    { min_cart_quantity: 'abc' },
+    { min_cart_total: -5 },
+    { min_cart_total: 'abc' },
+    {},
+  ]) {
+    const r = await putSettings(invalid);
+    assert(r.status === 400, `Geçersiz ayar ${JSON.stringify(invalid)} 400 olmalı, got ${r.status}`);
+  }
+  const afterInvalid = (await json(`${base}/api/settings`)).body.data;
+  assert(
+    afterInvalid.min_cart_quantity === origSettings.min_cart_quantity && afterInvalid.min_cart_total === origSettings.min_cart_total,
+    'Geçersiz istekler ayarı değiştirmemeli'
+  );
+
+  let r = await putSettings({ min_cart_quantity: 20, min_cart_total: 5000.5 });
+  let body = await r.json();
+  assert(r.status === 200 && body.data.min_cart_quantity === 20 && body.data.min_cart_total === 5000.5, 'Ayar kaydedilmeli');
+  let pub = (await json(`${base}/api/settings`)).body.data;
+  assert(pub.min_cart_quantity === 20 && pub.min_cart_total === 5000.5, 'Public settings güncel değeri dönmeli');
+
+  r = await putSettings({ min_cart_quantity: 40 }); // kısmi güncelleme
+  body = await r.json();
+  assert(body.data.min_cart_quantity === 40 && body.data.min_cart_total === 5000.5, 'Kısmi güncelleme diğer alanı korumalı');
+
+  r = await putSettings({ min_cart_quantity: '', min_cart_total: '' }); // boş = kısıt yok
+  body = await r.json();
+  assert(body.data.min_cart_quantity === 0 && body.data.min_cart_total === 0, 'Boş değer = 0 (kısıt yok)');
+
+  await putSettings({ min_cart_quantity: origSettings.min_cart_quantity, min_cart_total: origSettings.min_cart_total });
+  console.log('✓ Settings API: public okuma, admin yazma, doğrulama, kısmi güncelleme');
+
+  // Ürün paket içi adet
+  const packSlug = `selftest-paket-${Date.now()}`;
+  const createPack = (extra) =>
+    fetch(`${base}/api/admin/products`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        name: `Paket Test ${Date.now()}`,
+        price: 225,
+        category_id: catRows[0].id,
+        image_url: 'https://picsum.photos/seed/pack-selftest/100/100',
+        ...extra,
+      }),
+    });
+
+  r = await createPack({ slug: packSlug, pack_size: 10 });
+  body = await r.json();
+  assert(r.status === 201 && body.data.pack_size === 10, `pack_size=10 ile oluşturulmalı: ${JSON.stringify(body)}`);
+  const packId = body.data.id;
+
+  const packDetail = await json(`${base}/api/products/${packSlug}`);
+  assert(packDetail.body.data.pack_size === 10, 'Public ürün detayı pack_size dönmeli');
+
+  r = await createPack({});
+  body = await r.json();
+  assert(r.status === 201 && body.data.pack_size === 1, 'pack_size verilmezse varsayılan 1 olmalı');
+  const defaultPackId = body.data.id;
+
+  for (const invalid of [0, -3, 1.5, 1000, 'abc']) {
+    const rr = await createPack({ pack_size: invalid });
+    assert(rr.status === 400, `Geçersiz pack_size ${invalid} 400 olmalı, got ${rr.status}`);
+  }
+
+  const putPack = (payload) =>
+    fetch(`${base}/api/admin/products/${packId}`, { method: 'PUT', headers: authHeaders, body: JSON.stringify(payload) });
+
+  r = await putPack({ pack_size: 12 });
+  body = await r.json();
+  assert(r.status === 200 && body.data.pack_size === 12, 'pack_size güncellenebilmeli');
+
+  r = await putPack({ price: 230 }); // pack_size gönderilmezse korunmalı
+  body = await r.json();
+  assert(r.status === 200 && body.data.pack_size === 12, 'pack_size gönderilmezse değişmemeli');
+
+  r = await putPack({ pack_size: 0 });
+  assert(r.status === 400, 'PUT geçersiz pack_size 400 olmalı');
+  body = await (await fetch(`${base}/api/admin/products/${packId}`, { headers: authHeaders })).json();
+  assert(body.data.pack_size === 12, 'Geçersiz PUT pack_size’ı değiştirmemeli');
+
+  r = await putPack({ pack_size: null }); // null = paket yok
+  body = await r.json();
+  assert(r.status === 200 && body.data.pack_size === 1, 'pack_size null → 1');
+
+  await pool.query(`UPDATE products SET is_active = FALSE WHERE id IN ($1, $2)`, [packId, defaultPackId]);
+  console.log('✓ Ürün pack_size: oluştur/güncelle/varsayılan/doğrulama');
+
   console.log('\nAll self-tests passed.');
 } catch (err) {
   console.error('\nSelf-test FAILED:', err.message);

@@ -38,6 +38,7 @@ export interface ProductInput {
   features?: ProductFeature[];
   in_stock?: boolean;
   is_featured?: boolean;
+  pack_size?: number;
 }
 
 async function adminFetch<T>(endpoint: string, options: RequestInit = {}, skipAuthRedirect = false): Promise<T> {
@@ -187,4 +188,15 @@ export async function adminUpdateBanner(id: number, data: Partial<BannerInput>) 
 
 export async function adminDeleteBanner(id: number) {
   return adminFetch<{ data: { success: boolean } }>(`/banners/${id}`, { method: 'DELETE' });
+}
+
+export async function adminGetSettings() {
+  return adminFetch<{ data: import('./cart-rules').CartSettings }>('/settings');
+}
+
+export async function adminUpdateSettings(data: Partial<import('./cart-rules').CartSettings>) {
+  return adminFetch<{ data: import('./cart-rules').CartSettings }>('/settings', {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
 }

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, Package, Tags, Megaphone, ImageIcon, LogOut, ExternalLink } from 'lucide-react';
+import { LayoutDashboard, Package, Tags, Megaphone, ImageIcon, Settings, LogOut, ExternalLink } from 'lucide-react';
 import { clearAdminToken } from '@/lib/admin-auth';
 import type { AdminUser } from '@/lib/admin-api';
 
@@ -12,6 +12,7 @@ const NAV = [
   { href: '/yonetim/bannerlar', label: 'Bannerlar', icon: ImageIcon },
   { href: '/yonetim/kategoriler', label: 'Kategoriler', icon: Tags },
   { href: '/yonetim/kampanyalar', label: 'Kampanyalar', icon: Megaphone },
+  { href: '/yonetim/ayarlar', label: 'Ayarlar', icon: Settings },
 ];
 
 interface AdminShellProps {

@@ -2,18 +2,20 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Minus, Plus, Trash2, MessageCircle, ShoppingBag, ArrowLeft } from 'lucide-react';
+import { Minus, Plus, Trash2, MessageCircle, ShoppingBag, ArrowLeft, AlertCircle } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import AppImage from '@/components/AppImage';
 import { useCart } from '@/components/cart/CartProvider';
 import { formatPriceWithCurrency } from '@/lib/format';
+import { getLineMin } from '@/lib/cart-rules';
 import { buildWhatsAppCartUrl } from '@/lib/whatsapp';
 import { getCategories } from '@/lib/api';
 import type { Category } from '@/lib/types';
 
 export default function CartPage() {
-  const { items, total, count, ready, updateQuantity, removeItem, clearCart } = useCart();
+  const { items, total, count, ready, settings, settingsReady, validation, updateQuantity, removeItem, clearCart } = useCart();
+  const canCheckout = settingsReady && validation.ok;
   const [categories, setCategories] = useState<Category[]>([]);
 
   useEffect(() => {
@@ -23,7 +25,7 @@ export default function CartPage() {
   }, []);
 
   const checkoutWhatsApp = () => {
-    if (!items.length) return;
+    if (!items.length || !canCheckout) return;
     const origin = window.location.origin;
     const url = buildWhatsAppCartUrl(
       items.map((item) => ({
@@ -103,6 +105,15 @@ export default function CartPage() {
                           {item.color && <span>Renk: {item.color}</span>}
                           {item.size && <span>Yaş/Beden: {item.size}</span>}
                         </div>
+                        {getLineMin(item) > 1 && (
+                          <p
+                            className={`mt-1 text-[11px] font-medium ${
+                              item.quantity < getLineMin(item) ? 'text-red-500' : 'text-orange-600'
+                            }`}
+                          >
+                            Paket: en az {getLineMin(item)} adet
+                          </p>
+                        )}
                       </div>
                       <button
                         type="button"
@@ -119,7 +130,8 @@ export default function CartPage() {
                         <button
                           type="button"
                           onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                          className="w-8 h-9 flex items-center justify-center text-gray-500 hover:bg-gray-50"
+                          disabled={item.quantity <= getLineMin(item)}
+                          className="w-8 h-9 flex items-center justify-center text-gray-500 hover:bg-gray-50 disabled:text-gray-300 disabled:hover:bg-transparent disabled:cursor-not-allowed"
                           aria-label="Adet azalt"
                         >
                           <Minus size={14} />
@@ -172,10 +184,32 @@ export default function CartPage() {
                   {formatPriceWithCurrency(total)}
                 </span>
               </div>
+              {(settings.min_cart_quantity > 0 || settings.min_cart_total > 0) && (
+                <p className="text-[11px] text-gray-500 leading-relaxed">
+                  Minimum sipariş:{' '}
+                  {[
+                    settings.min_cart_quantity > 0 ? `${settings.min_cart_quantity} adet` : null,
+                    settings.min_cart_total > 0 ? formatPriceWithCurrency(settings.min_cart_total) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' ve ')}
+                </p>
+              )}
+              {!validation.ok && (
+                <div role="alert" className="rounded-xl bg-red-50 border border-red-100 p-3 space-y-1.5">
+                  {validation.issues.map((issue, i) => (
+                    <p key={i} className="flex gap-1.5 text-xs text-red-600 leading-snug">
+                      <AlertCircle size={14} className="shrink-0 mt-px" />
+                      <span>{issue.message}</span>
+                    </p>
+                  ))}
+                </div>
+              )}
               <button
                 type="button"
                 onClick={checkoutWhatsApp}
-                className="w-full inline-flex items-center justify-center gap-2 h-11 bg-[#25D366] hover:bg-[#1ebe57] text-white font-semibold rounded-xl transition-colors text-sm shadow-sm"
+                disabled={!canCheckout}
+                className="w-full inline-flex items-center justify-center gap-2 h-11 bg-[#25D366] hover:bg-[#1ebe57] text-white font-semibold rounded-xl transition-colors text-sm shadow-sm disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed disabled:shadow-none"
               >
                 <MessageCircle size={18} />
                 WhatsApp ile Sipariş Ver

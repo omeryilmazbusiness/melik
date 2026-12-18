@@ -7,6 +7,7 @@ import type { Product, ProductSize, ColorVariant } from '@/lib/types';
 import { formatPriceWithCurrency } from '@/lib/format';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
 import { useCart } from '@/components/cart/CartProvider';
+import { clampQuantity, validateOrder } from '@/lib/cart-rules';
 
 interface ProductInfoProps {
   product: Product;
@@ -14,7 +15,13 @@ interface ProductInfoProps {
 }
 
 export default function ProductInfo({ product, onImageSelect }: ProductInfoProps) {
-  const { addItem } = useCart();
+  const { addItem, settings } = useCart();
+
+  // Paket içi adet: bu üründen en az bu kadar sipariş edilebilir
+  const packSize = useMemo(() => {
+    const n = Number(product.pack_size);
+    return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1;
+  }, [product.pack_size]);
 
   const sizes: ProductSize[] = useMemo(() => {
     if (Array.isArray(product.sizes)) return product.sizes;
@@ -42,7 +49,8 @@ export default function ProductInfo({ product, onImageSelect }: ProductInfoProps
 
   const [selectedColor, setSelectedColor] = useState(0);
   const [selectedSize, setSelectedSize] = useState(() => sizes.find((s) => s.in_stock)?.label || '');
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState(() => clampQuantity(packSize, packSize));
+  const [orderError, setOrderError] = useState('');
   const [sizeError, setSizeError] = useState(false);
   const [added, setAdded] = useState(false);
 
@@ -64,6 +72,7 @@ export default function ProductInfo({ product, onImageSelect }: ProductInfoProps
   const handleAddToCart = useCallback(() => {
     if (!validateSelection()) return;
 
+    setOrderError('');
     addItem({
       productId: product.id,
       slug: product.slug,
@@ -73,7 +82,8 @@ export default function ProductInfo({ product, onImageSelect }: ProductInfoProps
       originalPrice,
       color: selectedColorName || undefined,
       size: selectedSize || undefined,
-      quantity,
+      quantity: clampQuantity(quantity, packSize),
+      minQuantity: packSize,
     });
 
     setAdded(true);
@@ -90,10 +100,22 @@ export default function ProductInfo({ product, onImageSelect }: ProductInfoProps
     selectedColorName,
     selectedSize,
     quantity,
+    packSize,
   ]);
 
   const openWhatsApp = useCallback(() => {
     if (!validateSelection()) return;
+
+    // Doğrudan sipariş de paket ve sepet minimumlarına tabidir
+    const check = validateOrder(
+      [{ name: product.name, quantity, unitPrice: price, minQuantity: packSize }],
+      settings
+    );
+    if (!check.ok) {
+      setOrderError(check.issues[0].message);
+      return;
+    }
+    setOrderError('');
 
     const productUrl =
       typeof window !== 'undefined'
@@ -125,6 +147,8 @@ export default function ProductInfo({ product, onImageSelect }: ProductInfoProps
     quantity,
     price,
     originalPrice,
+    packSize,
+    settings,
   ]);
 
   return (
@@ -232,14 +256,23 @@ export default function ProductInfo({ product, onImageSelect }: ProductInfoProps
           Stokta var
         </p>
         <p className="text-gray-500 text-xs">Tahmini Kargoya Veriliş Süresi: 2 iş günü</p>
+        {packSize > 1 && (
+          <p className="text-xs text-orange-600 font-medium">
+            Toptan satış: 1 paket = {packSize} adet. En az {packSize} adet sipariş verilebilir.
+          </p>
+        )}
       </div>
 
       <div className="flex items-center gap-3">
         <div className="flex items-center border border-gray-200 rounded-xl overflow-hidden shrink-0">
           <button
             type="button"
-            onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-            className="w-10 h-11 flex items-center justify-center text-gray-500 hover:bg-gray-50 transition-colors"
+            onClick={() => {
+              setOrderError('');
+              setQuantity((q) => clampQuantity(q - 1, packSize));
+            }}
+            disabled={quantity <= packSize}
+            className="w-10 h-11 flex items-center justify-center text-gray-500 hover:bg-gray-50 transition-colors disabled:text-gray-300 disabled:hover:bg-transparent disabled:cursor-not-allowed"
             aria-label="Adet azalt"
           >
             <Minus size={16} />
@@ -249,7 +282,10 @@ export default function ProductInfo({ product, onImageSelect }: ProductInfoProps
           </span>
           <button
             type="button"
-            onClick={() => setQuantity((q) => Math.min(99, q + 1))}
+            onClick={() => {
+              setOrderError('');
+              setQuantity((q) => clampQuantity(q + 1, packSize));
+            }}
             className="w-10 h-11 flex items-center justify-center text-gray-500 hover:bg-gray-50 transition-colors"
             aria-label="Adet artır"
           >
@@ -279,6 +315,12 @@ export default function ProductInfo({ product, onImageSelect }: ProductInfoProps
         <MessageCircle size={18} />
         WhatsApp ile Hemen Al
       </button>
+
+      {orderError && (
+        <p role="alert" className="text-xs text-red-500 font-medium">
+          {orderError}
+        </p>
+      )}
 
       {quantity > 1 && (
         <p className="text-sm text-gray-500">

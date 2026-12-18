@@ -45,6 +45,8 @@ export interface Product {
   color_variants?: ColorVariant[];
   features?: ProductFeature[];
   in_stock?: boolean;
+  /** Paket içi adet — sepette en az bu kadar sipariş edilebilir (varsayılan 1) */
+  pack_size?: number;
   category_name?: string;
   category_slug?: string;
 }

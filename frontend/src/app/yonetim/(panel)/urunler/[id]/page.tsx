@@ -36,6 +36,7 @@ export default function EditProductPage() {
         features: Array.isArray(p.features) ? p.features : [],
         in_stock: p.in_stock,
         is_featured: (p as { is_featured?: boolean }).is_featured,
+        pack_size: p.pack_size ?? 1,
       });
     });
   }, [id]);

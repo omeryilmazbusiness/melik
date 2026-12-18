@@ -64,6 +64,7 @@ export default function ProductForm({ initial, onSubmit, submitLabel = 'Kaydet' 
     features: initial?.features || DEFAULT_FEATURES,
     in_stock: initial?.in_stock !== false,
     is_featured: initial?.is_featured === true,
+    pack_size: initial?.pack_size && initial.pack_size >= 1 ? initial.pack_size : 1,
   });
 
   useEffect(() => {
@@ -170,6 +171,10 @@ export default function ProductForm({ initial, onSubmit, submitLabel = 'Kaydet' 
     if (!form.name.trim()) return setError('Ürün adı gerekli');
     if (!form.image_url) return setError('Görsel gerekli');
     if (!form.price) return setError('Fiyat gerekli');
+    const packSize = Number(form.pack_size);
+    if (!Number.isInteger(packSize) || packSize < 1 || packSize > 999) {
+      return setError('Paket içi adet 1 ile 999 arasında tam sayı olmalı');
+    }
 
     setLoading(true);
     try {
@@ -200,6 +205,7 @@ export default function ProductForm({ initial, onSubmit, submitLabel = 'Kaydet' 
         color_variants: colorVariants,
         sizes,
         age_range: ageRange,
+        pack_size: packSize,
         detail: form.detail || form.description,
         description: form.description || form.detail,
       });
@@ -292,6 +298,23 @@ export default function ProductForm({ initial, onSubmit, submitLabel = 'Kaydet' 
       <section className="bg-white rounded-2xl border border-gray-100 p-5 space-y-4">
         <h2 className="font-semibold text-gray-900">Fiyat</h2>
         <div className="grid sm:grid-cols-3 gap-4">
+          <div className="sm:col-span-3">
+            <label htmlFor="pack-size" className="text-xs font-medium text-gray-500 mb-1 block">Paket İçi Adet *</label>
+            <input
+              id="pack-size"
+              type="number"
+              step="1"
+              min="1"
+              max="999"
+              value={form.pack_size ?? 1}
+              onChange={(e) => set('pack_size', e.target.value === '' ? 0 : Number(e.target.value))}
+              className={`${INPUT} sm:max-w-[200px]`}
+              required
+            />
+            <p className="text-[11px] text-gray-400 mt-1">
+              Müşteri bu üründen sepete en az bu kadar adet ekleyebilir (1 = kısıt yok). Fiyat birim (adet) fiyatıdır.
+            </p>
+          </div>
           <div>
             <label className="text-xs font-medium text-gray-500 mb-1 block">Satış Fiyatı (TL) *</label>
             <input type="number" step="0.01" min="0" value={form.price || ''} onChange={(e) => set('price', Number(e.target.value))} className={INPUT} required />

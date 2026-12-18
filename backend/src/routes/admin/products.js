@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import pool from '../../db/pool.js';
 import { slugify, computeDiscountPercent, PRODUCT_SECTIONS, parseOptionalSection } from '../../utils/helpers.js';
+import { parsePackSize, MAX_PACK_SIZE } from '../../utils/settings.js';
 
 const router = Router();
 
@@ -96,6 +97,11 @@ router.post('/', async (req, res, next) => {
       return res.status(400).json({ error: 'Geçersiz banner' });
     }
 
+    const packParsed = parsePackSize(p.pack_size);
+    if (!packParsed.ok) {
+      return res.status(400).json({ error: `Paket içi adet 1 ile ${MAX_PACK_SIZE} arasında tam sayı olmalı` });
+    }
+
     const slug = p.slug?.trim() || slugify(p.name);
     const discountPercent = computeDiscountPercent(Number(p.price), p.original_price ? Number(p.original_price) : null);
 
@@ -103,8 +109,8 @@ router.post('/', async (req, res, next) => {
       `INSERT INTO products (
         name, slug, subtitle, description, detail, price, original_price, discount_percent,
         section, category_id, banner_id, image_url, images, badge, age_range, color, brand, model,
-        sizes, color_variants, features, in_stock, is_featured
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+        sizes, color_variants, features, in_stock, is_featured, pack_size
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
       RETURNING *`,
       [
         p.name.trim(),
@@ -130,6 +136,7 @@ router.post('/', async (req, res, next) => {
         JSON.stringify(p.features || []),
         p.in_stock !== false,
         p.is_featured === true,
+        packParsed.value ?? 1,
       ]
     );
 
@@ -160,6 +167,11 @@ router.put('/:id', async (req, res, next) => {
       return res.status(400).json({ error: 'Geçersiz banner' });
     }
 
+    const packParsed = parsePackSize(p.pack_size);
+    if (!packParsed.ok) {
+      return res.status(400).json({ error: `Paket içi adet 1 ile ${MAX_PACK_SIZE} arasında tam sayı olmalı` });
+    }
+
     const { rows } = await pool.query(
       `UPDATE products SET
         name = COALESCE($1, name),
@@ -185,8 +197,9 @@ router.put('/:id', async (req, res, next) => {
         features = COALESCE($23, features),
         in_stock = COALESCE($24, in_stock),
         is_featured = COALESCE($25, is_featured),
+        pack_size = COALESCE($26, pack_size),
         updated_at = NOW()
-       WHERE id = $26 RETURNING *`,
+       WHERE id = $27 RETURNING *`,
       [
         p.name?.trim(),
         p.slug?.trim() || (p.name ? slugify(p.name) : undefined),
@@ -213,6 +226,7 @@ router.put('/:id', async (req, res, next) => {
         p.features ? JSON.stringify(p.features) : undefined,
         p.in_stock,
         p.is_featured,
+        packParsed.unset ? null : packParsed.value,
         req.params.id,
       ]
     );
