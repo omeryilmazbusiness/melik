@@ -8,7 +8,7 @@ import Footer from '@/components/Footer';
 import AppImage from '@/components/AppImage';
 import { useCart } from '@/components/cart/CartProvider';
 import { formatPriceWithCurrency } from '@/lib/format';
-import { getLineMin } from '@/lib/cart-rules';
+import { getLineMin, isPackMultiple, stepQuantity } from '@/lib/cart-rules';
 import { buildWhatsAppCartUrl } from '@/lib/whatsapp';
 import { getCategories } from '@/lib/api';
 import type { Category } from '@/lib/types';
@@ -108,10 +108,10 @@ export default function CartPage() {
                         {getLineMin(item) > 1 && (
                           <p
                             className={`mt-1 text-[11px] font-medium ${
-                              item.quantity < getLineMin(item) ? 'text-red-500' : 'text-orange-600'
+                              !isPackMultiple(item.quantity, item.minQuantity) ? 'text-red-500' : 'text-orange-600'
                             }`}
                           >
-                            Paket: en az {getLineMin(item)} adet
+                            1 paket = {getLineMin(item)} adet · {getLineMin(item)} ve katları
                           </p>
                         )}
                       </div>
@@ -129,7 +129,7 @@ export default function CartPage() {
                       <div className="flex items-center border border-gray-200 rounded-xl overflow-hidden">
                         <button
                           type="button"
-                          onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                          onClick={() => updateQuantity(item.id, stepQuantity(item.quantity, -1, item.minQuantity))}
                           disabled={item.quantity <= getLineMin(item)}
                           className="w-8 h-9 flex items-center justify-center text-gray-500 hover:bg-gray-50 disabled:text-gray-300 disabled:hover:bg-transparent disabled:cursor-not-allowed"
                           aria-label="Adet azalt"
@@ -141,7 +141,7 @@ export default function CartPage() {
                         </span>
                         <button
                           type="button"
-                          onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                          onClick={() => updateQuantity(item.id, stepQuantity(item.quantity, 1, item.minQuantity))}
                           className="w-8 h-9 flex items-center justify-center text-gray-500 hover:bg-gray-50"
                           aria-label="Adet artır"
                         >

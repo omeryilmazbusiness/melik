@@ -142,7 +142,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const updateQuantity = useCallback((id: string, quantity: number) => {
     setItems((prev) => {
-      // 0 veya altı = satırı kaldır; aksi halde paket minimumunun altına inemez
+      // 0 veya altı = satırı kaldır; aksi halde adet paketin tam katı olur (en az 1 paket)
       if (quantity <= 0) return prev.filter((item) => item.id !== id);
       return prev.map((item) =>
         item.id === id

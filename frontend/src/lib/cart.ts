@@ -9,7 +9,7 @@ export interface CartItem {
   color?: string;
   size?: string;
   quantity: number;
-  /** Paket içi adet: bu satır en az bu kadar olmalı (eski sepetlerde yok → 1) */
+  /** Paket içi adet: satır adedi bunun tam katı olmalı (eski sepetlerde yok → 1) */
   minQuantity?: number;
 }
 

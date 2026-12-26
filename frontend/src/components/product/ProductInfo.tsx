@@ -7,7 +7,7 @@ import type { Product, ProductSize, ColorVariant } from '@/lib/types';
 import { formatPriceWithCurrency } from '@/lib/format';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
 import { useCart } from '@/components/cart/CartProvider';
-import { clampQuantity, validateOrder } from '@/lib/cart-rules';
+import { clampQuantity, stepQuantity, validateOrder } from '@/lib/cart-rules';
 
 interface ProductInfoProps {
   product: Product;
@@ -17,7 +17,7 @@ interface ProductInfoProps {
 export default function ProductInfo({ product, onImageSelect }: ProductInfoProps) {
   const { addItem, settings } = useCart();
 
-  // Paket içi adet: bu üründen en az bu kadar sipariş edilebilir
+  // Paket içi adet: adet bunun katları şeklinde artar (4, 8, 12...)
   const packSize = useMemo(() => {
     const n = Number(product.pack_size);
     return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1;
@@ -258,7 +258,7 @@ export default function ProductInfo({ product, onImageSelect }: ProductInfoProps
         <p className="text-gray-500 text-xs">Tahmini Kargoya Veriliş Süresi: 2 iş günü</p>
         {packSize > 1 && (
           <p className="text-xs text-orange-600 font-medium">
-            Toptan satış: 1 paket = {packSize} adet. En az {packSize} adet sipariş verilebilir.
+            Toptan satış: 1 paket = {packSize} adet. {packSize} ve katları şeklinde sipariş verilir ({packSize}, {packSize * 2}, {packSize * 3}...).
           </p>
         )}
       </div>
@@ -269,7 +269,7 @@ export default function ProductInfo({ product, onImageSelect }: ProductInfoProps
             type="button"
             onClick={() => {
               setOrderError('');
-              setQuantity((q) => clampQuantity(q - 1, packSize));
+              setQuantity((q) => stepQuantity(q, -1, packSize));
             }}
             disabled={quantity <= packSize}
             className="w-10 h-11 flex items-center justify-center text-gray-500 hover:bg-gray-50 transition-colors disabled:text-gray-300 disabled:hover:bg-transparent disabled:cursor-not-allowed"
@@ -284,7 +284,7 @@ export default function ProductInfo({ product, onImageSelect }: ProductInfoProps
             type="button"
             onClick={() => {
               setOrderError('');
-              setQuantity((q) => clampQuantity(q + 1, packSize));
+              setQuantity((q) => stepQuantity(q, 1, packSize));
             }}
             className="w-10 h-11 flex items-center justify-center text-gray-500 hover:bg-gray-50 transition-colors"
             aria-label="Adet artır"

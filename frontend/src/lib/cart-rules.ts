@@ -1,7 +1,7 @@
 /**
  * Toptan sipariş kuralları (saf fonksiyonlar — React/DOM bağımsız, test edilebilir).
  *
- * 1) Ürün bazlı: her sepet satırı en az ürünün paket içi adedi kadar olmalı.
+ * 1) Ürün bazlı: her sepet satırı paket içi adedin tam katı olmalı (paket 4 → 4, 8, 12...).
  * 2) Sepet bazlı: toplam adet >= min_cart_quantity, toplam tutar >= min_cart_total.
  *    0 = kısıt yok.
  */
@@ -20,12 +20,13 @@ export interface RuleLine {
   name: string;
   quantity: number;
   unitPrice: number;
-  /** Paket içi adet (bu üründen en az bu kadar). Yoksa 1. */
+  /** Paket içi adet (adet bunun tam katı olmalı). Yoksa 1. */
   minQuantity?: number;
 }
 
 export type OrderIssue =
   | { type: 'line_min'; name: string; required: number; current: number; message: string }
+  | { type: 'line_multiple'; name: string; required: number; current: number; message: string }
   | { type: 'cart_quantity'; required: number; current: number; missing: number; message: string }
   | { type: 'cart_total'; required: number; current: number; missing: number; message: string };
 
@@ -73,6 +74,14 @@ export function validateOrder(lines: RuleLine[], settingsInput?: Partial<CartSet
         current: line.quantity,
         message: `${line.name} için en az ${min} adet (1 paket) sipariş vermelisiniz.`,
       });
+    } else if (!isPackMultiple(line.quantity, min)) {
+      issues.push({
+        type: 'line_multiple',
+        name: line.name,
+        required: min,
+        current: line.quantity,
+        message: `${line.name} ${min} adetlik paketlerle satılır. Adet ${min} ve katları olmalı (${min}, ${min * 2}, ${min * 3}...).`,
+      });
     }
   }
 
@@ -103,10 +112,30 @@ export function validateOrder(lines: RuleLine[], settingsInput?: Partial<CartSet
   return { ok: issues.length === 0, issues };
 }
 
-/** Ürün ekleme/adet değiştirme için güvenli adet: [min, max] aralığına sıkıştırır. */
-export function clampQuantity(quantity: number, minQuantity?: number, max = 99): number {
-  const min = getLineMin({ minQuantity });
-  const upper = Math.max(max, min);
-  const n = Number.isFinite(quantity) ? Math.floor(quantity) : min;
-  return Math.max(min, Math.min(upper, n));
+/** Bir satırda en fazla kaç paket olabilir (paketsiz üründe = 99 adet). */
+export const MAX_PACKS_PER_LINE = 99;
+
+/** Adet, paket içi adedin tam katı mı? */
+export function isPackMultiple(quantity: number, minQuantity?: number): boolean {
+  return quantity > 0 && quantity % getLineMin({ minQuantity }) === 0;
+}
+
+/**
+ * Ürün ekleme/adet değiştirme için güvenli adet: her zaman paketin tam katı.
+ * Kat olmayan değer yukarı yuvarlanır (paket 4: 5 → 8), en az 1 paket.
+ */
+export function clampQuantity(quantity: number, minQuantity?: number, maxPacks = MAX_PACKS_PER_LINE): number {
+  const pack = getLineMin({ minQuantity });
+  const packs = Number.isFinite(quantity) ? Math.ceil(quantity / pack) : 1;
+  return Math.max(1, Math.min(maxPacks, packs)) * pack;
+}
+
+/**
+ * +/- butonları: bir sonraki / önceki paket katı (paket 4: 4 → 8 → 12).
+ * Eski sepetten kalan ara değerler en yakın kata oturur (5: + → 8, - → 4).
+ */
+export function stepQuantity(quantity: number, direction: 1 | -1, minQuantity?: number): number {
+  const pack = getLineMin({ minQuantity });
+  const packs = direction === 1 ? Math.floor(quantity / pack) + 1 : Math.ceil(quantity / pack) - 1;
+  return clampQuantity(packs * pack, pack);
 }

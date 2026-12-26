@@ -303,7 +303,7 @@ try {
   console.log('✓ Banner ürün atama + listeleme');
 
   // ─── Toptan sipariş: paket içi adet + sepet minimumları ───
-  const { validateOrder, clampQuantity, normalizeSettings, getLineMin } = await import(
+  const { validateOrder, clampQuantity, stepQuantity, normalizeSettings, getLineMin } = await import(
     pathToFileURL(path.join(rootDir, 'frontend/src/lib/cart-rules.ts')).href
   );
 
@@ -340,10 +340,24 @@ try {
 
   // Adet sıkıştırma
   assert(clampQuantity(3, 10) === 10, 'Paket altına inilememeli');
-  assert(clampQuantity(500, 10) === 99, 'Üst sınır 99');
-  assert(clampQuantity(500, 150) === 500 || clampQuantity(500, 150) === 150, 'Paket > 99 ise min korunmalı');
+  assert(clampQuantity(5000, 10) === 990, 'Üst sınır 99 paket');
+  assert(clampQuantity(500) === 99, 'Paketsiz üründe üst sınır 99 adet');
+  assert(clampQuantity(200, 150) === 300, 'Büyük pakette de 2. pakete çıkılabilmeli');
   assert(clampQuantity(1, 150) === 150, 'Paket 150 → min 150');
   assert(clampQuantity(NaN, 10) === 10, 'NaN → min');
+
+  // Paket katları: 4 → 8 → 12
+  const up = [4];
+  while (up.length < 4) up.push(stepQuantity(up[up.length - 1], 1, 4));
+  assert(up.join() === '4,8,12,16', `Artış 4,8,12,16 olmalı, got ${up}`);
+  assert(stepQuantity(12, -1, 4) === 8 && stepQuantity(4, -1, 4) === 4, 'Azaltma katlarla, 1 paketin altına inmez');
+  assert(stepQuantity(5, 1, 4) === 8 && stepQuantity(5, -1, 4) === 4, 'Eski ara değer en yakın kata oturmalı');
+  assert(stepQuantity(1, 1) === 2 && stepQuantity(2, -1) === 1, 'Paketsiz ürün 1er 1er değişmeli');
+  assert(stepQuantity(396, 1, 4) === 396, 'Üst sınır aşılmamalı');
+  v = validateOrder([{ name: 'Kot', quantity: 6, unitPrice: 225, minQuantity: 4 }], null);
+  assert(!v.ok && v.issues[0].type === 'line_multiple', 'Kat olmayan adet (6, paket 4) reddedilmeli');
+  v = validateOrder([{ name: 'Kot', quantity: 8, unitPrice: 225, minQuantity: 4 }], null);
+  assert(v.ok, 'Paket katı (8, paket 4) kabul edilmeli');
   console.log('✓ Cart rules: paket minimumu + sepet adet/tutar minimumu');
 
   // Settings API
